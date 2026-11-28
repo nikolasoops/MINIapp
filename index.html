@@ -94,6 +94,8 @@
   .search-clear.show { display: inline-flex; align-items: center; justify-content: center; }
   .empty .empty-clear { margin-top: 12px; }
   .always-label { margin-top: 18px; }
+  .xmas-more { display: block; margin: 12px 18px 0; padding: 10px 14px; border: 2px dashed var(--orange); border-radius: 12px; background: #fff; color: var(--primary); font-family: inherit; font-size: 14px; font-weight: 800; text-align: center; cursor: pointer; width: calc(100% - 36px); }
+  .xmas-gap { margin-top: 18px; }
   .filtros-btn { flex: none; width: 44px; height: 44px; border-radius: 13px; background: #fff; border: 1px solid var(--line); color: var(--primary); display:flex; align-items:center; justify-content:center; cursor: pointer; position: relative; }
   .filtros-btn .count { position:absolute; top:-5px; right:-5px; background: var(--orange); color:#fff; font-size: 9px; font-weight: 800; border-radius: 999px; min-width:15px; height:15px; display:flex; align-items:center; justify-content:center; padding: 0 3px; }
 
@@ -730,7 +732,7 @@ function thumbHtml(ev) {
   }
   return thumbIcon(ev);
 }
-function thumbIcon(ev) { return (state.xmas && isXmas(ev)) ? '🎄' : ev.icon; }
+function thumbIcon(ev) { return ((state.xmas || _xmasIcon) && isXmas(ev)) ? '🎄' : ev.icon; }
 
 // Photo credits for Wikimedia Commons photos (author + licence + link to the
 // file page). Loaded from photo_credits.json, keyed by the Commons file name.
@@ -751,6 +753,9 @@ const WORD_XMAS_SPECIAL = { pt: 'Especial de Natal', en: 'Christmas special', es
 const XMAS_SUBS = new Set(['mercado_natal','natal','presepio','concerto_natal','instalacao_natal','ceramica_natal','luzes_natal','luces_navidad','nadal','jul','christmas','christmas_market','christmas_grotto','christmas_experience','christmas_workshop','santa_grotto','theme_park_christmas']);
 function isXmas(ev) { return ev.xmas === true || XMAS_SUBS.has(ev.sub); }
 function cityHasXmas() { return EVENTS.some(e => e.city === state.city && isXmas(e) && !isPastEvent(e)); }
+const WORD_XMAS_ALL = { pt: 'Ver todos os eventos de Natal ›', en: 'See all Christmas events ›', es: 'Ver todos los eventos de Navidad ›', fr: 'Voir tous les événements de Noël ›', da: 'Se alle juleaktiviteter ›' };
+let _xmasIcon = false;
+function cardXmas(ev) { _xmasIcon = true; try { return cardHtml(ev); } finally { _xmasIcon = false; } }
 const WORD_SURPRISE = { pt: 'Minimissão!', en: 'Minimission!', es: '¡Minimisión!', fr: 'Mini-mission !', da: 'Minimission!' };
 const WORD_TRY_ANOTHER = { pt: 'Mais uma mini-missão, por favor!', en: 'Another mini-mission please!', es: '¡Otra minimisión, por favor!', fr: "Encore une mini-mission, s'il te plaît !", da: 'En mini-mission mere, tak!' };
 const ICON_FILTER = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3.6M12 7h9M3 17h9M17.4 17H21"/><circle cx="9.3" cy="7" r="2.7"/><circle cx="14.7" cy="17" r="2.7"/></svg>';
@@ -2333,10 +2338,20 @@ function renderHome() {
     return;
   }
   const firstEveryday = dateFilterActive() ? list.findIndex(listsAtEnd) : -1;
+  // Christmas special on the front list (v69): when nothing is filtered, the next few Christmas events come first.
+  const showXmasTop = !state.xmas && state.dateMode === 'all' && !state.search.trim() && !state.cats.size && !state.subFilters.size && !state.freeOnly && state.locationFilter === 'all';
+  const xmasTop = showXmasTop ? list.filter(isXmas).slice(0, 5) : [];
+  const xmasTopIds = new Set(xmasTop.map(e => e.id));
+  const restList = xmasTop.length ? list.filter(e => !xmasTopIds.has(e.id)) : list;
   const listBodyHtml = firstEveryday >= 0
     ? list.slice(0, firstEveryday).map(cardHtml).join('') + `</div><div class="section-label always-label">${wordOf(WORD_ALWAYS_LABEL)}</div><div class="list">` + list.slice(firstEveryday).map(cardHtml).join('')
-    : list.map(cardHtml).join('');
-  contentEl.innerHTML = `${toggleHtml}<div class="list-head"><div class="section-label">${listHeadLabel()}</div><button class="surprise-btn" id="surpriseBtn" type="button"><span class="dice">${ICON_MISSION}</span>${wordOf(WORD_SURPRISE)}</button></div><div class="list">${listBodyHtml}</div>`;
+    : restList.map(cardHtml).join('');
+  const xmasHeadHtml = xmasTop.length
+    ? `<div class="list-head"><div class="section-label">${wordOf(WORD_XMAS_SPECIAL)}</div><button class="surprise-btn" id="surpriseBtn" type="button"><span class="dice">${ICON_MISSION}</span>${wordOf(WORD_SURPRISE)}</button></div><div class="list">${xmasTop.map(cardXmas).join('')}</div><button class="xmas-more" id="xmasMore" type="button">${wordOf(WORD_XMAS_ALL)}</button><div class="section-label xmas-gap">${listHeadLabel()}</div>`
+    : `<div class="list-head"><div class="section-label">${listHeadLabel()}</div><button class="surprise-btn" id="surpriseBtn" type="button"><span class="dice">${ICON_MISSION}</span>${wordOf(WORD_SURPRISE)}</button></div>`;
+  contentEl.innerHTML = `${toggleHtml}${xmasHeadHtml}<div class="list">${listBodyHtml}</div>`;
+  const xMore = document.getElementById('xmasMore');
+  if (xMore) xMore.onclick = () => { state.xmas = true; render(); window.scrollTo(0, 0); };
   wireExploreViewToggle();
   const sBtn = document.getElementById('surpriseBtn');
   if (sBtn) sBtn.onclick = () => {
