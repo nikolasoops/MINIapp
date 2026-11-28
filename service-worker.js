@@ -1,4 +1,4 @@
-const CACHE_NAME = 'porto-familia-v67';
+const CACHE_NAME = 'porto-familia-v68';
 const ASSETS = [
   './index.html',
   './manifest.json',

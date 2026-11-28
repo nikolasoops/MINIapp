@@ -726,10 +726,11 @@ function thumbHtml(ev) {
   const imgs = evImages(ev);
   if (imgs.length) {
     const src = String(imgs[0]).replace(/"/g, '&quot;');
-    return `<img src="${wmSrc(src)}" data-o="${src}" alt="" loading="lazy" onerror="if(!wmRetry(this))this.outerHTML='${ev.icon}'">`;
+    return `<img src="${wmSrc(src)}" data-o="${src}" alt="" loading="lazy" onerror="if(!wmRetry(this))this.outerHTML='${thumbIcon(ev)}'">`;
   }
-  return ev.icon;
+  return thumbIcon(ev);
 }
+function thumbIcon(ev) { return (state.xmas && isXmas(ev)) ? '🎄' : ev.icon; }
 
 // Photo credits for Wikimedia Commons photos (author + licence + link to the
 // file page). Loaded from photo_credits.json, keyed by the Commons file name.
@@ -744,6 +745,12 @@ const WORD_NO_MATCH_HINT = { pt: 'Verifica a ortografia ou limpa a pesquisa.', e
 const WORD_ALWAYS_LABEL = { pt: 'Sempre disponíveis', en: 'Always available', es: 'Siempre disponibles', fr: 'Toujours disponibles', da: 'Altid tilgængelige' };
 const WORD_SHARE_WEB = { pt: 'Noutros telemóveis: ', en: 'Other phones: ', es: 'Otros móviles: ', fr: 'Autres téléphones : ', da: 'Andre telefoner: ' };
 const WORD_CLEAR_SEARCH = { pt: 'Limpar pesquisa', en: 'Clear search', es: 'Borrar búsqueda', fr: 'Effacer la recherche', da: 'Ryd søgning' };
+const WORD_XMAS = { pt: 'Natal', en: 'Christmas', es: 'Navidad', fr: 'Noël', da: 'Jul' };
+const WORD_XMAS_SPECIAL = { pt: 'Especial de Natal', en: 'Christmas special', es: 'Especial de Navidad', fr: 'Spécial Noël', da: 'Julespecial' };
+// Christmas events: flagged xmas:true in events.json, or one of these sub types.
+const XMAS_SUBS = new Set(['mercado_natal','natal','presepio','concerto_natal','instalacao_natal','ceramica_natal','luzes_natal','luces_navidad','nadal','jul','christmas','christmas_market','christmas_grotto','christmas_experience','christmas_workshop','santa_grotto','theme_park_christmas']);
+function isXmas(ev) { return ev.xmas === true || XMAS_SUBS.has(ev.sub); }
+function cityHasXmas() { return EVENTS.some(e => e.city === state.city && isXmas(e) && !isPastEvent(e)); }
 const WORD_SURPRISE = { pt: 'Minimissão!', en: 'Minimission!', es: '¡Minimisión!', fr: 'Mini-mission !', da: 'Minimission!' };
 const WORD_TRY_ANOTHER = { pt: 'Mais uma mini-missão, por favor!', en: 'Another mini-mission please!', es: '¡Otra minimisión, por favor!', fr: "Encore une mini-mission, s'il te plaît !", da: 'En mini-mission mere, tak!' };
 const ICON_FILTER = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3.6M12 7h9M3 17h9M17.4 17H21"/><circle cx="9.3" cy="7" r="2.7"/><circle cx="14.7" cy="17" r="2.7"/></svg>';
@@ -1242,6 +1249,7 @@ const state = {
   calendarSelectedDate: null, // 'YYYY-MM-DD', set to today lazily on first calendar render
   cats: new Set(),
   subFilters: new Set(),
+  xmas: false, // Christmas filter (v68)
   dateMode: 'all', // all | today | weekend | range
   rangeStart: null, // 'YYYY-MM-DD'
   rangeEnd: null, // 'YYYY-MM-DD'
@@ -1770,6 +1778,7 @@ function matches(ev, opts) {
   if (!ageMatches(ev)) return false;
   if (state.cats.size && !state.cats.has(ev.cat)) return false;
   if (state.subFilters.size && !state.subFilters.has(ev.sub)) return false;
+  if (state.xmas && !isXmas(ev)) return false;
   // Only events we've confirmed are free are shown here — unconfirmed pricing
   // never gets labelled "free" just to fill out the filter.
   if (state.freeOnly && ev.free !== true) return false;
@@ -2000,6 +2009,9 @@ function activeFilterList() {
     const c = CATEGORIES.find(x => x.key === catKey);
     items.push({ label: c ? catLabel(c) : catKey, remove: () => { state.cats.delete(catKey); } });
   });
+  if (state.xmas) {
+    items.push({ label: '🎄 ' + wordOf(WORD_XMAS), remove: () => { state.xmas = false; } });
+  }
   state.subFilters.forEach(subKey => {
     const s = SUBCATS.find(x => x.key === subKey);
     items.push({ label: s ? `${s.icon} ${subLabel(s)}` : subKey, remove: () => { state.subFilters.delete(subKey); } });
@@ -2057,6 +2069,7 @@ function renderFilterPanel() {
       <div class="fp-label">${t('fpActivityType')}</div>
       <div class="fp-row">
         ${CATEGORIES.map(c => `<button class="fp-pill yellow ${state.cats.has(c.key) ? 'on' : ''}" data-cat="${c.key}">${catLabel(c)}</button>`).join('')}
+        ${(cityHasXmas() || state.xmas) ? `<button class="fp-pill yellow ${state.xmas ? 'on' : ''}" id="fpXmas">🎄 ${wordOf(WORD_XMAS)}</button>` : ''}
       </div>
     </div>
     ${(() => {
@@ -2091,6 +2104,8 @@ function renderFilterPanel() {
   panel.querySelectorAll('[data-loc]').forEach(btn => {
     btn.onclick = () => { state.locationFilter = state.locationFilter === btn.dataset.loc ? 'all' : btn.dataset.loc; render(); };
   });
+  const fpXmas = document.getElementById('fpXmas');
+  if (fpXmas) fpXmas.onclick = () => { state.xmas = !state.xmas; render(); };
   panel.querySelectorAll('[data-cat]').forEach(btn => {
     btn.onclick = () => { const k = btn.dataset.cat; if (state.cats.has(k)) state.cats.delete(k); else state.cats.add(k); render(); };
   });
@@ -2146,6 +2161,10 @@ function renderAgeStepper() {
 function formatDateNum(iso) {
   const d = new Date(iso + 'T00:00:00');
   return `${d.getDate()}/${d.getMonth() + 1}`;
+}
+function listHeadLabel() {
+  if (!state.xmas) return dateFilterLabel();
+  return state.dateMode === 'all' ? wordOf(WORD_XMAS_SPECIAL) : wordOf(WORD_XMAS_SPECIAL) + ' · ' + dateFilterLabel();
 }
 function dateFilterLabel() {
   switch (state.dateMode) {
@@ -2317,7 +2336,7 @@ function renderHome() {
   const listBodyHtml = firstEveryday >= 0
     ? list.slice(0, firstEveryday).map(cardHtml).join('') + `</div><div class="section-label always-label">${wordOf(WORD_ALWAYS_LABEL)}</div><div class="list">` + list.slice(firstEveryday).map(cardHtml).join('')
     : list.map(cardHtml).join('');
-  contentEl.innerHTML = `${toggleHtml}<div class="list-head"><div class="section-label">${dateFilterLabel()}</div><button class="surprise-btn" id="surpriseBtn" type="button"><span class="dice">${ICON_MISSION}</span>${wordOf(WORD_SURPRISE)}</button></div><div class="list">${listBodyHtml}</div>`;
+  contentEl.innerHTML = `${toggleHtml}<div class="list-head"><div class="section-label">${listHeadLabel()}</div><button class="surprise-btn" id="surpriseBtn" type="button"><span class="dice">${ICON_MISSION}</span>${wordOf(WORD_SURPRISE)}</button></div><div class="list">${listBodyHtml}</div>`;
   wireExploreViewToggle();
   const sBtn = document.getElementById('surpriseBtn');
   if (sBtn) sBtn.onclick = () => {
